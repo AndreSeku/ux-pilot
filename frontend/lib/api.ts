@@ -1,4 +1,5 @@
 import { API_BASE } from './utils'
+import type { AnnotateRequest, AnnotateResponse, UxrCategory } from './uxr'
 
 export interface FileNode {
   name: string
@@ -88,6 +89,43 @@ export async function fetchOllamaModels(apiBase?: string): Promise<{ models: str
   } catch {
     return { models: [] }
   }
+}
+
+
+export async function getWorkspaceCategories(workspacePath: string): Promise<UxrCategory[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/workspace/categories?workspace_path=${encodeURIComponent(workspacePath)}`)
+    if (!res.ok) return []
+    const data = await res.json()
+    return data.categories as UxrCategory[]
+  } catch {
+    return []
+  }
+}
+
+export async function saveWorkspaceCategories(workspacePath: string, categories: UxrCategory[]): Promise<void> {
+  await fetch(
+    `${API_BASE}/api/workspace/categories?workspace_path=${encodeURIComponent(workspacePath)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ categories }),
+    }
+  )
+}
+
+
+export async function annotateDocument(request: AnnotateRequest): Promise<AnnotateResponse> {
+  const res = await fetch(`${API_BASE}/api/annotate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  })
+  if (!res.ok) {
+    const detail = await res.text().catch(() => res.statusText)
+    throw new Error(`Annotation request failed: ${detail}`)
+  }
+  return res.json()
 }
 
 

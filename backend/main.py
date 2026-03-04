@@ -11,7 +11,9 @@ from fastapi.responses import StreamingResponse
 
 from models.schemas import (
     ChatRequest, AnalysisRequest, FileNode,
-    LLMConfig, LLMProvider
+    LLMConfig, LLMProvider,
+    AnnotateRequest, AnnotateResponse, AiAnnotationSchema,
+    UxrCategorySchema, WorkspaceSettings,
 )
 from agent.uxiiimon import chat_with_agent
 from tools.ux_tools import TOOL_MAP
@@ -267,9 +269,188 @@ async def get_ollama_models(api_base: Optional[str] = None):
         return {"models": [], "error": str(e)}
 
 
+@app.post("/api/annotate", response_model=AnnotateResponse)
+async def annotate_document(request: AnnotateRequest):
+    """
+    AI auto-annotation endpoint.
+
+    Sends the document text + focus prompt to the LLM and asks it to return
+    structured annotations (quote, category, comment, confidence, context).
+    Uses quote-based anchoring — the frontend maps quotes back to editor positions.
+    """
+    from tools.ux_tools import get_llm_config
+
+    # Build category palette description for the prompt
+    cat_lines = "\n".join(
+        f'  - id="{c.id}" label="{c.label}"'
+        + (f': {c.description}' if c.description else '')
+        for c in request.categories
+    )
+
+    system_prompt = (
+        "You are an expert qualitative UX researcher. "
+        "Your job is to annotate research documents by finding relevant passages and coding them.\n\n"
+        "You MUST respond with a single valid JSON array (no markdown, no prose) of annotation objects.\n"
+        "Each object MUST have these exact keys:\n"
+        '  "categoryId"    - one of the provided category ids\n'
+        '  "quote"         - an EXACT verbatim substring from the provided text (do NOT paraphrase)\n'
+        '  "comment"       - brief rationale (1-2 sentences)\n'
+        '  "confidence"    - float 0.0-1.0\n'
+        '  "positionHint"  - object with keys "contextBefore" (≤40 chars before quote) and "contextAfter" (≤40 chars after)\n\n'
+        "Return ONLY the JSON array. Example:\n"
+        '[\n'
+        '  {\n'
+        '    "categoryId": "pain-point",\n'
+        '    "quote": "I can never find the settings",\n'
+        '    "comment": "User expresses frustration with navigation.",\n'
+        '    "confidence": 0.92,\n'
+        '    "positionHint": {"contextBefore": "After ten minutes ", "contextAfter": " and gave up."}\n'
+        '  }\n'
+        ']'
+    )
+
+    user_prompt = (
+        f"Focus instruction: {request.focus}\n\n"
+        f"Category palette:\n{cat_lines}\n\n"
+        "Document text:\n"
+        "---\n"
+        f"{request.text[:12000]}\n"  # cap at 12k chars to stay within context
+        "---\n\n"
+        "Return a JSON array of annotation objects as described."
+    )
+
+    config = get_llm_config()
+    # Lower temperature for more deterministic structured output
+    config = {**config, "temperature": 0.2}
+
+    try:
+        import litellm
+        response = await litellm.acompletion(
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            stream=False,
+            **config,
+        )
+        raw = response.choices[0].message.content or "[]"
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"LLM error: {str(e)[:300]}")
+
+    # Strip markdown code fences if the model wrapped the JSON
+    raw = raw.strip()
+    if raw.startswith("```"):
+        raw = raw.split("```", 2)[1]
+        if raw.startswith("json"):
+            raw = raw[4:]
+        raw = raw.rsplit("```", 1)[0].strip()
+
+    try:
+        raw_list = json.loads(raw)
+        if not isinstance(raw_list, list):
+            raw_list = []
+    except json.JSONDecodeError:
+        raw_list = []
+
+    valid_category_ids = {c.id for c in request.categories}
+    annotations: list[AiAnnotationSchema] = []
+
+    for item in raw_list:
+        if not isinstance(item, dict):
+            continue
+        cat_id = item.get("categoryId", "")
+        quote = item.get("quote", "").strip()
+        if not cat_id or not quote:
+            continue
+        # Accept close-enough category ids (model sometimes returns label instead of id)
+        if cat_id not in valid_category_ids:
+            # Try matching by label (case-insensitive)
+            matched = next(
+                (c.id for c in request.categories if c.label.lower() == cat_id.lower()),
+                None
+            )
+            if not matched:
+                continue
+            cat_id = matched
+        # Verify the quote actually appears in the text (guard against hallucination)
+        if quote not in request.text:
+            # Try a trimmed version (handles leading/trailing whitespace)
+            if quote.strip() not in request.text:
+                continue
+
+        hint = item.get("positionHint", {})
+        if not isinstance(hint, dict):
+            hint = {}
+
+        annotations.append(AiAnnotationSchema(
+            categoryId=cat_id,
+            quote=quote,
+            comment=str(item.get("comment", "")),
+            confidence=float(item.get("confidence", 0.7)),
+            positionHint={
+                "contextBefore": str(hint.get("contextBefore", ""))[:50],
+                "contextAfter": str(hint.get("contextAfter", ""))[:50],
+            }
+        ))
+
+    model_used = config.get("model", "unknown")
+
+    return AnnotateResponse(
+        docId=request.docId,
+        annotations=annotations,
+        modelUsed=model_used,
+        focusUsed=request.focus,
+    )
+
+
 @app.get("/api/health")
 async def health():
     return {"status": "ok", "agent": "uxiiimon"}
+
+
+# ---- Workspace Settings Endpoints ----
+
+WORKSPACE_SETTINGS_FILENAME = ".uxpilot/settings.json"
+
+
+def _settings_path(workspace_path: str) -> str:
+    return os.path.join(workspace_path, WORKSPACE_SETTINGS_FILENAME)
+
+
+def _load_workspace_settings(workspace_path: str) -> WorkspaceSettings:
+    path = _settings_path(workspace_path)
+    if not os.path.exists(path):
+        return WorkspaceSettings()
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return WorkspaceSettings(**json.load(f))
+    except Exception:
+        return WorkspaceSettings()
+
+
+def _save_workspace_settings(workspace_path: str, ws: WorkspaceSettings):
+    path = _settings_path(workspace_path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(ws.model_dump(), f, indent=2)
+
+
+@app.get("/api/workspace/categories")
+async def get_workspace_categories(workspace_path: str):
+    """Return custom category palette for a workspace (from .uxpilot/settings.json)."""
+    if not os.path.isdir(workspace_path):
+        raise HTTPException(status_code=404, detail="Workspace path not found")
+    ws = _load_workspace_settings(workspace_path)
+    return {"categories": [c.model_dump() for c in ws.categories]}
+
+
+@app.put("/api/workspace/categories")
+async def set_workspace_categories(workspace_path: str, body: WorkspaceSettings):
+    """Persist category palette for a workspace into .uxpilot/settings.json."""
+    if not os.path.isdir(workspace_path):
+        raise HTTPException(status_code=404, detail="Workspace path not found")
+    _save_workspace_settings(workspace_path, body)
+    return {"status": "saved", "count": len(body.categories)}
 
 
 if __name__ == "__main__":

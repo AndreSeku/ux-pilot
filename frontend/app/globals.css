@@ -238,3 +238,157 @@ body {
   opacity: 0.4;
   cursor: default;
 }
+
+/* ── Annotation Editor ───────────────────────────────────────────────────────── */
+
+.annotation-editor-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  height: 100%;
+}
+
+.annotation-editor-content {
+  flex: 1;
+  padding: 1.5rem 2rem;
+  outline: none;
+  font-size: 0.8125rem;
+  line-height: 1.75;
+  color: var(--text-primary);
+  font-family: var(--font-geist-mono), 'SF Mono', 'Fira Code', monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.annotation-editor-content p {
+  margin: 0.3em 0;
+}
+
+.annotation-editor-content h1,
+.annotation-editor-content h2,
+.annotation-editor-content h3 {
+  color: var(--accent-purple);
+  margin: 0.8em 0 0.3em;
+}
+
+/* AnnotationMark renders a <mark> — these are fallback styles;
+   the element's inline `style` attribute takes precedence for color */
+.uxr-annotation {
+  border-radius: 2px;
+  cursor: pointer;
+  transition: filter 0.1s;
+}
+.uxr-annotation:hover {
+  filter: brightness(1.15);
+}
+
+/* BubbleMenu container */
+.annotation-bubble {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  min-width: 160px;
+  overflow: hidden;
+  animation: fadeIn 0.12s ease-out;
+}
+
+/* The small "Annotate" trigger pill shown before category picker opens */
+.annotation-bubble--trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.annotation-bubble--trigger:hover {
+  background: var(--bg-overlay);
+}
+
+/* Hover tooltip shown on annotation mark hover */
+.annotation-tooltip {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  padding: 8px 10px;
+  max-width: 260px;
+  pointer-events: auto;
+  animation: fadeIn 0.12s ease-out;
+  font-size: 0.72rem;
+}
+
+/* ── AI Annotation Panel ─────────────────────────────────────────────────────── */
+.ai-annotate-panel {
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ── Synthesis / Kanban board ────────────────────────────────────────────────── */
+.synthesis-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  padding: 14px;
+  overflow-y: auto;
+  align-items: start;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.synthesis-column {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.synthesis-column-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.synthesis-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  overflow-y: auto;
+  max-height: calc(100vh - 160px);
+}
+
+.synthesis-card {
+  background: var(--bg-overlay);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 0.7rem;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.synthesis-card:hover {
+  background: var(--bg-subtle);
+  border-color: rgba(203, 166, 247, 0.4);
+}

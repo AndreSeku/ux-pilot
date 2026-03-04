@@ -74,3 +74,42 @@ class ProjectContext(BaseModel):
     name: str
     files_count: int
     analyses_count: int
+
+
+# ─── Annotation API ──────────────────────────────────────────────────────────
+
+class UxrCategorySchema(BaseModel):
+    id: str
+    label: str
+    color: str
+    description: Optional[str] = None
+
+
+class AnnotateRequest(BaseModel):
+    docId: str
+    text: str                          # plain text extracted from the document
+    focus: str                         # e.g. "Find all pain points"
+    categories: List[UxrCategorySchema]
+    existingAnnotationIds: Optional[List[str]] = []
+
+
+class AiAnnotationSchema(BaseModel):
+    categoryId: str
+    quote: str
+    comment: str
+    confidence: float
+    positionHint: Dict[str, Any]       # { contextBefore, contextAfter }
+
+
+class AnnotateResponse(BaseModel):
+    docId: str
+    annotations: List[AiAnnotationSchema]
+    modelUsed: str
+    focusUsed: str
+
+
+# ─── Workspace Settings ───────────────────────────────────────────────────────
+
+class WorkspaceSettings(BaseModel):
+    """Stored in {workspace}/.uxpilot/settings.json"""
+    categories: List[UxrCategorySchema] = []
