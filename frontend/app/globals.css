@@ -1,0 +1,240 @@
+@import "tailwindcss";
+
+:root {
+  --bg-base: #1e1e2e;
+  --bg-surface: #181825;
+  --bg-overlay: #313244;
+  --bg-subtle: #45475a;
+  --text-primary: #cdd6f4;
+  --text-secondary: #bac2de;
+  --text-muted: #6c7086;
+  --accent-purple: #cba6f7;
+  --accent-blue: #89b4fa;
+  --accent-teal: #94e2d5;
+  --accent-green: #a6e3a1;
+  --accent-yellow: #f9e2af;
+  --accent-red: #f38ba8;
+  --accent-orange: #fab387;
+  --border: #313244;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-geist-mono), 'SF Mono', 'Fira Code', monospace;
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-surface);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bg-subtle);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Selection */
+::selection {
+  background: rgba(137, 180, 250, 0.3);
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out;
+}
+
+.animate-pulse-soft {
+  animation: pulse-soft 1.5s ease-in-out infinite;
+}
+
+/* Prose / markdown rendering */
+.prose-ux {
+  line-height: 1.6;
+  font-size: 0.75rem;
+}
+.prose-ux h1, .prose-ux h2, .prose-ux h3 {
+  color: var(--accent-purple);
+  margin-top: 1em;
+  margin-bottom: 0.4em;
+  font-size: 0.8rem;
+}
+.prose-ux p {
+  margin: 0.4em 0;
+}
+.prose-ux code {
+  background: var(--bg-surface);
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  font-size: 0.85em;
+  color: var(--accent-teal);
+}
+.prose-ux pre {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.75em;
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
+.prose-ux ul, .prose-ux ol {
+  padding-left: 1.2em;
+  margin: 0.3em 0;
+}
+.prose-ux li {
+  margin: 0.2em 0;
+}
+.prose-ux strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.prose-ux em {
+  color: var(--text-secondary);
+}
+.prose-ux a {
+  color: var(--accent-blue);
+  text-decoration: underline;
+}
+.prose-ux blockquote {
+  border-left: 2px solid var(--accent-purple);
+  padding-left: 0.75em;
+  color: var(--text-secondary);
+  margin: 0.5em 0;
+}
+
+/* Compact variant for chat bubbles */
+.prose-ux-compact p:first-child { margin-top: 0; }
+.prose-ux-compact p:last-child { margin-bottom: 0; }
+.prose-ux-compact h1, .prose-ux-compact h2, .prose-ux-compact h3 {
+  margin-top: 0.6em;
+}
+
+/* ── File path badge ────────────────────────────────────────────────────────── */
+.file-path-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(137, 180, 250, 0.3);
+  background: rgba(137, 180, 250, 0.08);
+  color: var(--accent-blue);
+  font-size: 0.7rem;
+  font-family: var(--font-geist-mono), monospace;
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: background 0.15s, border-color 0.15s;
+  max-width: 200px;
+}
+.file-path-badge:hover {
+  background: rgba(137, 180, 250, 0.18);
+  border-color: rgba(137, 180, 250, 0.55);
+}
+
+/* ── Collapsible reasoning block ────────────────────────────────────────────── */
+.reasoning-block {
+  margin-bottom: 0.5em;
+  border-radius: 6px;
+  border: 1px solid rgba(108, 112, 134, 0.3);
+  background: rgba(49, 50, 68, 0.4);
+  overflow: hidden;
+}
+.reasoning-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 4px 8px;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.15s;
+}
+.reasoning-toggle:hover {
+  color: var(--text-secondary);
+}
+.reasoning-body {
+  padding: 6px 10px;
+  border-top: 1px solid rgba(108, 112, 134, 0.2);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+/* ── Agent state indicator ──────────────────────────────────────────────────── */
+.agent-state-indicator {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px;
+}
+.agent-step {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+}
+.agent-step--done {
+  color: var(--text-muted);
+}
+.agent-step--running {
+  color: var(--accent-purple);
+}
+
+/* ── Action chips ────────────────────────────────────────────────────────────── */
+.action-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 2px;
+}
+.action-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(203, 166, 247, 0.3);
+  background: rgba(203, 166, 247, 0.06);
+  color: var(--accent-purple);
+  font-size: 0.68rem;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+.action-chip:hover:not(:disabled) {
+  background: rgba(203, 166, 247, 0.15);
+  border-color: rgba(203, 166, 247, 0.55);
+}
+.action-chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
