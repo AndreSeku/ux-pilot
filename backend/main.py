@@ -454,5 +454,12 @@ async def set_workspace_categories(workspace_path: str, body: WorkspaceSettings)
 
 
 if __name__ == "__main__":
+    import argparse
     import uvicorn
-    uvicorn.run("main:app", host=settings.host, port=settings.port, reload=settings.debug)
+
+    parser = argparse.ArgumentParser(description="UX-Pilot backend")
+    parser.add_argument("--port", type=int, default=settings.port, help="Port to listen on")
+    parser.add_argument("--host", type=str, default=settings.host, help="Host to bind to")
+    args = parser.parse_args()
+
+    uvicorn.run("main:app", host=args.host, port=args.port, reload=settings.debug)
