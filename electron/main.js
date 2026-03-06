@@ -36,8 +36,11 @@ function findFreePort() {
  */
 function getBackendPath() {
   if (app.isPackaged) {
-    // electron-builder copies extraResources into <app>.app/Contents/Resources
-    return path.join(process.resourcesPath, 'uxpilot-backend', 'main')
+    // electron-builder copies extraResources into <app>.app/Contents/Resources.
+    // PyInstaller --onedir names the executable after --name, i.e. "uxpilot-backend",
+    // so the layout is: Resources/uxpilot-backend/uxpilot-backend  +  _internal/
+    const binaryName = process.platform === 'win32' ? 'uxpilot-backend.exe' : 'uxpilot-backend'
+    return path.join(process.resourcesPath, 'uxpilot-backend', binaryName)
   }
   // Development: just return the python entrypoint path (we'll run it differently)
   return null
@@ -81,8 +84,9 @@ async function startBackend(port) {
     backendProcess = null
   })
 
-  // Wait for the backend to accept TCP connections (up to 15 s)
-  await waitForBackend(port, 15000)
+  // Wait for the backend to accept TCP connections (up to 60 s — PyInstaller
+  // bundles with torch/scipy/transformers can take a while on first launch)
+  await waitForBackend(port, 60000)
 }
 
 /**
@@ -143,6 +147,9 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // Disable web security so that file:// can load local assets without
+      // CORS errors (crossorigin font preloads, etc. all originate from file://).
+      webSecurity: false,
     },
   })
 

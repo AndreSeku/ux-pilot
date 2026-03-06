@@ -8,7 +8,7 @@
 #   make clean         — remove all build artefacts
 
 .PHONY: dev build dist install install-js install-py \
-        build-frontend build-backend package clean
+        build-frontend build-backend package clean clean-all icon
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 REPO_ROOT  := $(dir $(realpath $(lastword $(MAKEFILE_LIST))))
@@ -17,12 +17,14 @@ BACKEND    := $(REPO_ROOT)backend
 ELECTRON   := $(REPO_ROOT)electron
 SCRIPTS    := $(REPO_ROOT)scripts
 DIST       := $(REPO_ROOT)dist
+VENV       := $(BACKEND)/venv
 
 # ── Dev ───────────────────────────────────────────────────────────────────────
 dev:
 	@echo "Starting backend and frontend in development mode..."
-	@trap 'kill %1 %2 2>/dev/null; exit' INT; \
-	  (cd $(BACKEND) && python3 main.py --port 8000) & \
+	@PYTHON=$$([ -f $(VENV)/bin/python ] && echo "$(VENV)/bin/python" || echo "python3"); \
+	trap 'kill %1 %2 2>/dev/null; exit' INT; \
+	  (cd $(BACKEND) && $$PYTHON main.py --port 8000) & \
 	  (cd $(FRONTEND) && npm run dev) & \
 	  wait
 
@@ -36,8 +38,13 @@ install-js:
 	cd $(ELECTRON) && npm install
 
 install-py:
+	@echo "==> Creating Python virtual environment (if not exists)..."
+	[ -d $(VENV) ] || python3 -m venv $(VENV)
 	@echo "==> Installing backend dependencies..."
-	cd $(BACKEND) && pip3 install -r requirements.txt
+	$(VENV)/bin/pip install --upgrade pip -q
+	$(VENV)/bin/pip install -r $(BACKEND)/requirements.txt
+	@echo "==> Installing PyInstaller (build tool)..."
+	$(VENV)/bin/pip install pyinstaller -q
 
 # ── Build ─────────────────────────────────────────────────────────────────────
 build: build-frontend build-backend
@@ -51,6 +58,11 @@ build-backend:
 	@echo "==> Bundling Python backend with PyInstaller..."
 	bash $(SCRIPTS)/build-backend.sh
 	@echo "    Output: $(DIST)/uxpilot-backend/"
+
+# ── Icon ──────────────────────────────────────────────────────────────────────
+icon:
+	@echo "==> Generating placeholder icon.icns (replace electron/resources/icon.png for production)..."
+	bash $(SCRIPTS)/make-icon.sh
 
 # ── Package ───────────────────────────────────────────────────────────────────
 dist: build package
@@ -66,4 +78,9 @@ clean:
 	rm -rf $(FRONTEND)/out $(FRONTEND)/.next
 	rm -rf $(DIST) $(REPO_ROOT)build
 	rm -rf $(ELECTRON)/dist $(ELECTRON)/node_modules
+	@echo "    Done."
+
+clean-all: clean
+	@echo "==> Removing virtual environment..."
+	rm -rf $(VENV)
 	@echo "    Done."

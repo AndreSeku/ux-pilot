@@ -50,6 +50,12 @@ backend/models_cache/
 *.bin
 *.ot
 
+# ── Electron ──────────────────────────────────────────────────────────────────
+electron/dist/
+# Intermediate iconset directory produced by make icon (icon.icns is committed)
+electron/resources/icon.iconset/
+electron/resources/icon.png
+
 # ── Editors ───────────────────────────────────────────────────────────────────
 .vscode/
 .idea/
