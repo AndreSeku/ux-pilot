@@ -138,10 +138,30 @@ pyinstaller \
   --hidden-import litellm.main \
   --hidden-import litellm.utils \
   \
-  `# ── tiktoken (entry-point plugin discovery needs metadata + ext modules) ──` \
-  --copy-metadata tiktoken \
-  --hidden-import tiktoken_ext \
-  --hidden-import tiktoken_ext.openai_public \
+  `# ── Size-optimisation: exclude unnecessary torch submodules ────────────` \
+  --exclude-module torch.testing \
+  --exclude-module torch._inductor \
+  --exclude-module torch.distributed \
+  --exclude-module torch.utils.tensorboard \
+  --exclude-module torch.ao \
+  --exclude-module torch.onnx \
+  --exclude-module torch.backends.cudnn \
+  --exclude-module torch.backends.cuda \
+  --exclude-module torch.cuda \
+  \
+  `# ── Size-optimisation: exclude unused scipy / sklearn sub-packages ─────` \
+  --exclude-module scipy.io \
+  --exclude-module scipy.integrate \
+  --exclude-module scipy.interpolate \
+  --exclude-module scipy.signal \
+  --exclude-module scipy.ndimage \
+  --exclude-module scipy.odr \
+  --exclude-module sklearn.datasets \
+  --exclude-module sklearn.ensemble \
+  --exclude-module sklearn.linear_model \
+  --exclude-module sklearn.tree \
+  --exclude-module sklearn.svm \
+  --exclude-module sklearn.neural_network \
   \
   `# ── uvicorn (uses string-based plugin loading) ────────────────────────────` \
   --hidden-import uvicorn.lifespan.on \
@@ -163,6 +183,33 @@ pyinstaller \
   --hidden-import starlette.middleware.cors \
   \
   main.py
+
+# ── Post-build: strip native libraries & remove bloat ────────────────────────
+echo ""
+echo "==> Stripping debug symbols from native libraries..."
+BUNDLE_DIR="$DIST_DIR/uxpilot-backend/_internal"
+find "$BUNDLE_DIR" \( -name '*.dylib' -o -name '*.so' \) -exec strip -x {} + 2>/dev/null || true
+
+echo "==> Removing unnecessary files from bundle..."
+# Remove test directories
+find "$BUNDLE_DIR" -type d -name 'tests' -exec rm -rf {} + 2>/dev/null || true
+find "$BUNDLE_DIR" -type d -name 'test' -exec rm -rf {} + 2>/dev/null || true
+# Remove __pycache__ (bytecode is in the .pyz archive already)
+find "$BUNDLE_DIR" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+# Remove pyarrow Flight/Substrait libraries (not used by lancedb)
+rm -f "$BUNDLE_DIR"/pyarrow/libarrow_flight*.dylib 2>/dev/null || true
+rm -f "$BUNDLE_DIR"/pyarrow/libarrow_substrait*.dylib 2>/dev/null || true
+# Remove torch inductor/distributed leftovers (dirs may have been excluded from
+# analysis but PyInstaller still copies some files via collect hooks)
+rm -rf "$BUNDLE_DIR/torch/testing" "$BUNDLE_DIR/torch/_inductor" \
+       "$BUNDLE_DIR/torch/distributed" "$BUNDLE_DIR/torch/ao" \
+       "$BUNDLE_DIR/torch/onnx" "$BUNDLE_DIR/torch/utils/tensorboard" \
+       2>/dev/null || true
+# Remove .dist-info dirs (metadata no longer needed at runtime, except tiktoken)
+find "$BUNDLE_DIR" -maxdepth 1 -type d -name '*.dist-info' ! -name 'tiktoken*' -exec rm -rf {} + 2>/dev/null || true
+
+BEFORE_STRIP=$(du -sm "$DIST_DIR/uxpilot-backend" | cut -f1)
+echo "    Bundle size after cleanup: ${BEFORE_STRIP} MB"
 
 echo ""
 echo "==> Verifying bundle contents..."

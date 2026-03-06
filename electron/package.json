@@ -42,9 +42,19 @@
       {
         "from": "../dist/uxpilot-backend",
         "to": "uxpilot-backend",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*",
+          "!**/__pycache__",
+          "!**/tests/**",
+          "!**/test/**",
+          "!**/*.dist-info/**"
+        ]
       }
     ],
-    "asar": true
+    "asar": true,
+    "compression": "maximum",
+    "dmg": {
+      "writeUpdateInfo": false
+    }
   }
 }
