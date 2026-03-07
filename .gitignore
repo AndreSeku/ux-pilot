@@ -46,6 +46,7 @@ next-env.d.ts
 # ── ML model cache ────────────────────────────────────────────────────────────
 backend/.cache/
 backend/models_cache/
+backend/tiktoken_cache/
 *.safetensors
 *.bin
 *.ot
