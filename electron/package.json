@@ -1,0 +1,61 @@
+{
+  "name": "ux-pilot",
+  "productName": "UX Pilot",
+  "version": "0.1.0",
+  "description": "Local-first UX research workbench powered by uxiiimon",
+  "author": "UX Pilot",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac --publish never",
+    "dist:arm64": "electron-builder --mac --arm64 --publish never"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^30.0.0",
+    "electron-builder": "^24.0.0"
+  },
+  "build": {
+    "appId": "ai.uxpilot.app",
+    "productName": "UX Pilot",
+    "copyright": "Copyright © 2025 UX Pilot",
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        { "target": "dmg", "arch": ["arm64"] }
+      ],
+      "icon": "resources/icon.icns",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "files": [
+      "main.js",
+      "preload.js"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/out",
+        "to": "frontend",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../dist/uxpilot-backend",
+        "to": "uxpilot-backend",
+        "filter": [
+          "**/*",
+          "!**/__pycache__",
+          "!**/tests/**",
+          "!**/test/**",
+          "!**/*.dist-info/**"
+        ]
+      }
+    ],
+    "asar": true,
+    "afterPack": "./scripts/afterPack.js",
+    "compression": "maximum",
+    "dmg": {
+      "writeUpdateInfo": false
+    }
+  }
+}

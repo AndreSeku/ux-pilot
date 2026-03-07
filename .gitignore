@@ -46,9 +46,16 @@ next-env.d.ts
 # ── ML model cache ────────────────────────────────────────────────────────────
 backend/.cache/
 backend/models_cache/
+backend/tiktoken_cache/
 *.safetensors
 *.bin
 *.ot
+
+# ── Electron ──────────────────────────────────────────────────────────────────
+electron/dist/
+# Intermediate iconset directory produced by make icon (icon.icns is committed)
+electron/resources/icon.iconset/
+electron/resources/icon.png
 
 # ── Editors ───────────────────────────────────────────────────────────────────
 .vscode/

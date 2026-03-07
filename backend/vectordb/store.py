@@ -1,5 +1,3 @@
-import lancedb
-import pyarrow as pa
 import os
 import json
 from datetime import datetime
@@ -16,24 +14,39 @@ from config import settings
 _embedding_model = None
 
 
+def _get_lancedb():
+    """Lazy import of lancedb — avoids crashing at module-load time in frozen builds."""
+    import lancedb  # noqa: PLC0415
+    return lancedb
+
+
+def _get_pyarrow():
+    """Lazy import of pyarrow."""
+    import pyarrow as pa  # noqa: PLC0415
+    return pa
+
+
+def _get_schema():
+    pa = _get_pyarrow()
+    return pa.schema([
+        pa.field("id", pa.string()),
+        pa.field("analysis_type", pa.string()),
+        pa.field("title", pa.string()),
+        pa.field("summary", pa.string()),
+        pa.field("data_json", pa.string()),
+        pa.field("visualization_type", pa.string()),
+        pa.field("created_at", pa.string()),
+        pa.field("source_files_json", pa.string()),
+        pa.field("vector", pa.list_(pa.float32(), 384)),
+    ])
+
+
 def get_db(project_path: str):
-    """Get or create a LanceDB instance for a project."""
+    """Open (or create) a LanceDB database for the given project path."""
+    lancedb = _get_lancedb()
     db_path = os.path.join(project_path, ".uxpilot", "lancedb")
     os.makedirs(db_path, exist_ok=True)
     return lancedb.connect(db_path)
-
-
-RESULTS_SCHEMA = pa.schema([
-    pa.field("id", pa.string()),
-    pa.field("analysis_type", pa.string()),
-    pa.field("title", pa.string()),
-    pa.field("summary", pa.string()),
-    pa.field("data_json", pa.string()),
-    pa.field("visualization_type", pa.string()),
-    pa.field("created_at", pa.string()),
-    pa.field("source_files_json", pa.string()),
-    pa.field("vector", pa.list_(pa.float32(), 384)),
-])
 
 
 def get_embedding(text: str) -> List[float]:
@@ -57,7 +70,7 @@ def save_result(project_path: str, result: Dict[str, Any]) -> str:
     try:
         table = db.open_table("results")
     except Exception:
-        table = db.create_table("results", schema=RESULTS_SCHEMA)
+        table = db.create_table("results", schema=_get_schema())
 
     embedding_text = f"{result['title']} {result['summary']}"
     vector = get_embedding(embedding_text)

@@ -1,30 +1,79 @@
 """
 FastAPI Backend for UX-Pilot
 """
+import sys
 import os
-import json
-import uuid
-from typing import List, Optional
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
 
-from models.schemas import (
-    ChatRequest, AnalysisRequest, FileNode,
-    LLMConfig, LLMProvider,
-    AnnotateRequest, AnnotateResponse, AiAnnotationSchema,
-    UxrCategorySchema, WorkspaceSettings,
-)
-from agent.uxiiimon import chat_with_agent
-from tools.ux_tools import TOOL_MAP
-from vectordb.store import get_results, search_results, delete_result, save_result
-from config import settings
+# ── tiktoken cache — MUST be set before any litellm/tiktoken import ──────────
+# litellm's default_encoding.py unconditionally overwrites TIKTOKEN_CACHE_DIR
+# with the value of CUSTOM_TIKTOKEN_CACHE_DIR (falling back to its own
+# litellm_core_utils/tokenizers/ directory found via importlib.resources).
+# In a frozen binary importlib.resources cannot resolve package paths, so we
+# must point CUSTOM_TIKTOKEN_CACHE_DIR at the pre-bundled tokenizer files
+# inside sys._MEIPASS before litellm is first imported.
+if getattr(sys, 'frozen', False):
+    _tiktoken_cache = os.path.join(
+        sys._MEIPASS, 'litellm', 'litellm_core_utils', 'tokenizers'
+    )
+    os.environ['CUSTOM_TIKTOKEN_CACHE_DIR'] = _tiktoken_cache
+    # Also set TIKTOKEN_CACHE_DIR as a belt-and-suspenders fallback in case
+    # litellm's logic changes in a future version.
+    os.environ['TIKTOKEN_CACHE_DIR'] = _tiktoken_cache
+
+# ── Crash logger (frozen builds only) ────────────────────────────────────────
+# When frozen by PyInstaller, stdout/stderr are detached from a terminal.
+# Redirect to a log file so startup errors are discoverable.
+if getattr(sys, 'frozen', False):
+    _log_dir = os.path.expanduser("~/Library/Logs/UX Pilot")
+    os.makedirs(_log_dir, exist_ok=True)
+    _log_path = os.path.join(_log_dir, "backend.log")
+    _lf = open(_log_path, 'a', buffering=1)
+    sys.stdout = _lf
+    sys.stderr = _lf
+    print(f"[uxpilot-backend] starting, pid={os.getpid()}", flush=True)
+
+try:
+    import json
+    import uuid
+    from typing import List, Optional
+    from fastapi import FastAPI, HTTPException
+    from fastapi.middleware.cors import CORSMiddleware
+    from fastapi.responses import StreamingResponse
+    from models.schemas import (
+        ChatRequest, AnalysisRequest, FileNode,
+        LLMConfig, LLMProvider,
+        AnnotateRequest, AnnotateResponse, AiAnnotationSchema,
+        UxrCategorySchema, WorkspaceSettings,
+    )
+    from agent.uxiiimon import chat_with_agent
+    from tools.ux_tools import TOOL_MAP
+    from vectordb.store import get_results, search_results, delete_result, save_result
+    from config import settings
+except BaseException as _import_err:
+    import traceback
+    _tb = traceback.format_exc()
+    _msg = f"[uxpilot-backend] IMPORT ERROR: {_import_err}\n{_tb}\n"
+    try:
+        sys.stderr.write(_msg)
+        sys.stderr.flush()
+    except Exception:
+        pass
+    try:
+        _crash_path = os.path.expanduser("~/Library/Logs/UX Pilot/backend.log")
+        with open(_crash_path, 'a') as _cf:
+            _cf.write(_msg)
+    except Exception:
+        pass
+    sys.exit(1)
+# ─────────────────────────────────────────────────────────────────────────────
 
 app = FastAPI(title="UX-Pilot API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    # Allow all origins: the backend is local-only and the Electron renderer
+    # sends requests with Origin: null (file://) which a whitelist would block.
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -196,6 +245,8 @@ async def get_config():
         "api_base": settings.llm_api_base,
         "temperature": settings.llm_temperature,
         "has_api_key": bool(settings.llm_api_key),
+        "embedding_model": settings.embedding_model,
+        "embedding_dimensions": settings.embedding_dimensions,
     }
 
 
@@ -213,6 +264,8 @@ async def update_config(config: dict):
         "LLM_PROVIDER": config.get("provider", settings.llm_provider),
         "LLM_MODEL": config.get("model", settings.llm_model),
         "LLM_TEMPERATURE": str(config.get("temperature", settings.llm_temperature)),
+        "EMBEDDING_MODEL": config.get("embedding_model", settings.embedding_model),
+        "EMBEDDING_DIMENSIONS": str(config.get("embedding_dimensions", settings.embedding_dimensions)),
     }
     if config.get("api_key"):
         updates["LLM_API_KEY"] = config["api_key"]
@@ -248,6 +301,8 @@ async def update_config(config: dict):
     elif config.get("provider") not in ("ollama", "azure", "github_copilot"):
         # Switching to a provider that doesn't need a custom base — clear it
         settings.llm_api_base = None
+    settings.embedding_model = updates["EMBEDDING_MODEL"]
+    settings.embedding_dimensions = int(updates["EMBEDDING_DIMENSIONS"])
 
     return {"status": "updated"}
 
@@ -454,5 +509,18 @@ async def set_workspace_categories(workspace_path: str, body: WorkspaceSettings)
 
 
 if __name__ == "__main__":
+    import argparse
     import uvicorn
-    uvicorn.run("main:app", host=settings.host, port=settings.port, reload=settings.debug)
+
+    parser = argparse.ArgumentParser(description="UX-Pilot backend")
+    parser.add_argument("--port", type=int, default=settings.port, help="Port to listen on")
+    parser.add_argument("--host", type=str, default=settings.host, help="Host to bind to")
+    args = parser.parse_args()
+
+    # Never use reload in a frozen PyInstaller binary — reload spawns subprocesses
+    # with internal arguments that crash our argparse. Reload is dev-only.
+    use_reload = settings.debug and not getattr(sys, 'frozen', False)
+    # Pass the app object directly when frozen (uvicorn cannot import "main" by name
+    # from a PyInstaller bundle — there is no filesystem main.py at runtime).
+    app_target = "main:app" if use_reload else app
+    uvicorn.run(app_target, host=args.host, port=args.port, reload=use_reload)

@@ -1,4 +1,4 @@
-import { API_BASE } from './utils'
+import { getApiBase } from './utils'
 import type { AnnotateRequest, AnnotateResponse, UxrCategory } from './uxr'
 
 export interface FileNode {
@@ -40,38 +40,44 @@ export interface AnalysisResult {
 }
 
 export async function fetchFiles(path: string): Promise<FileNode> {
-  const res = await fetch(`${API_BASE}/api/files?path=${encodeURIComponent(path)}`)
+  const base = await getApiBase()
+  const res = await fetch(`${base}/api/files?path=${encodeURIComponent(path)}`)
   if (!res.ok) throw new Error('Failed to load files')
   return res.json()
 }
 
 export async function fetchFileContent(path: string): Promise<{ content: string }> {
-  const res = await fetch(`${API_BASE}/api/files/content?path=${encodeURIComponent(path)}`)
+  const base = await getApiBase()
+  const res = await fetch(`${base}/api/files/content?path=${encodeURIComponent(path)}`)
   if (!res.ok) throw new Error('Failed to load file')
   return res.json()
 }
 
 export async function fetchResults(projectPath: string): Promise<AnalysisResult[]> {
-  const res = await fetch(`${API_BASE}/api/results?project_path=${encodeURIComponent(projectPath)}`)
+  const base = await getApiBase()
+  const res = await fetch(`${base}/api/results?project_path=${encodeURIComponent(projectPath)}`)
   if (!res.ok) throw new Error('Failed to load results')
   const data = await res.json()
   return data.results
 }
 
 export async function deleteResult(resultId: string, projectPath: string): Promise<void> {
-  await fetch(`${API_BASE}/api/results/${resultId}?project_path=${encodeURIComponent(projectPath)}`, {
+  const base = await getApiBase()
+  await fetch(`${base}/api/results/${resultId}?project_path=${encodeURIComponent(projectPath)}`, {
     method: 'DELETE'
   })
 }
 
 export async function fetchConfig(): Promise<Record<string, unknown>> {
-  const res = await fetch(`${API_BASE}/api/config`)
+  const base = await getApiBase()
+  const res = await fetch(`${base}/api/config`)
   if (!res.ok) throw new Error('Failed to load config')
   return res.json()
 }
 
 export async function updateConfig(config: Record<string, unknown>): Promise<void> {
-  await fetch(`${API_BASE}/api/config`, {
+  const base = await getApiBase()
+  await fetch(`${base}/api/config`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(config)
@@ -79,9 +85,10 @@ export async function updateConfig(config: Record<string, unknown>): Promise<voi
 }
 
 export async function fetchOllamaModels(apiBase?: string): Promise<{ models: string[]; error?: string }> {
+  const base = await getApiBase()
   const url = apiBase
-    ? `${API_BASE}/api/ollama/models?api_base=${encodeURIComponent(apiBase)}`
-    : `${API_BASE}/api/ollama/models`
+    ? `${base}/api/ollama/models?api_base=${encodeURIComponent(apiBase)}`
+    : `${base}/api/ollama/models`
   try {
     const res = await fetch(url)
     if (!res.ok) return { models: [] }
@@ -94,7 +101,8 @@ export async function fetchOllamaModels(apiBase?: string): Promise<{ models: str
 
 export async function getWorkspaceCategories(workspacePath: string): Promise<UxrCategory[]> {
   try {
-    const res = await fetch(`${API_BASE}/api/workspace/categories?workspace_path=${encodeURIComponent(workspacePath)}`)
+    const base = await getApiBase()
+    const res = await fetch(`${base}/api/workspace/categories?workspace_path=${encodeURIComponent(workspacePath)}`)
     if (!res.ok) return []
     const data = await res.json()
     return data.categories as UxrCategory[]
@@ -104,8 +112,9 @@ export async function getWorkspaceCategories(workspacePath: string): Promise<Uxr
 }
 
 export async function saveWorkspaceCategories(workspacePath: string, categories: UxrCategory[]): Promise<void> {
+  const base = await getApiBase()
   await fetch(
-    `${API_BASE}/api/workspace/categories?workspace_path=${encodeURIComponent(workspacePath)}`,
+    `${base}/api/workspace/categories?workspace_path=${encodeURIComponent(workspacePath)}`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -116,7 +125,8 @@ export async function saveWorkspaceCategories(workspacePath: string, categories:
 
 
 export async function annotateDocument(request: AnnotateRequest): Promise<AnnotateResponse> {
-  const res = await fetch(`${API_BASE}/api/annotate`, {
+  const base = await getApiBase()
+  const res = await fetch(`${base}/api/annotate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
@@ -135,7 +145,8 @@ export async function* streamChat(
   selectedFiles: string[],
   conversationId: string | null
 ): AsyncGenerator<{ type: string; content?: string; result?: AnalysisResult; tool?: string; conversation_id?: string; error?: string }> {
-  const res = await fetch(`${API_BASE}/api/chat`, {
+  const base = await getApiBase()
+  const res = await fetch(`${base}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

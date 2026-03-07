@@ -21,6 +21,7 @@ class Settings(BaseSettings):
 
     # Embeddings
     embedding_model: str = "all-MiniLM-L6-v2"
+    embedding_dimensions: int = 1536
 
     class Config:
         env_file = ".env"
