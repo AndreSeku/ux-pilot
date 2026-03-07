@@ -245,6 +245,8 @@ async def get_config():
         "api_base": settings.llm_api_base,
         "temperature": settings.llm_temperature,
         "has_api_key": bool(settings.llm_api_key),
+        "embedding_model": settings.embedding_model,
+        "embedding_dimensions": settings.embedding_dimensions,
     }
 
 
@@ -262,6 +264,8 @@ async def update_config(config: dict):
         "LLM_PROVIDER": config.get("provider", settings.llm_provider),
         "LLM_MODEL": config.get("model", settings.llm_model),
         "LLM_TEMPERATURE": str(config.get("temperature", settings.llm_temperature)),
+        "EMBEDDING_MODEL": config.get("embedding_model", settings.embedding_model),
+        "EMBEDDING_DIMENSIONS": str(config.get("embedding_dimensions", settings.embedding_dimensions)),
     }
     if config.get("api_key"):
         updates["LLM_API_KEY"] = config["api_key"]
@@ -297,6 +301,8 @@ async def update_config(config: dict):
     elif config.get("provider") not in ("ollama", "azure", "github_copilot"):
         # Switching to a provider that doesn't need a custom base — clear it
         settings.llm_api_base = None
+    settings.embedding_model = updates["EMBEDDING_MODEL"]
+    settings.embedding_dimensions = int(updates["EMBEDDING_DIMENSIONS"])
 
     return {"status": "updated"}
 

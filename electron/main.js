@@ -55,6 +55,7 @@ async function startBackend(port) {
 
   let proc
   if (binaryPath) {
+    console.log(`[main] Spawning backend binary: ${binaryPath}`)
     // Production: run the PyInstaller binary directly
     proc = spawn(binaryPath, ['--port', String(port)], {
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -73,29 +74,50 @@ async function startBackend(port) {
 
   backendProcess = proc
 
+  // Track whether the process has already exited so waitForBackend can bail early
+  let processExited = false
+  let exitCode = null
+  let spawnError = null
+
   proc.stdout.on('data', (data) => {
     console.log('[backend]', data.toString().trim())
   })
   proc.stderr.on('data', (data) => {
     console.error('[backend:err]', data.toString().trim())
   })
+  proc.on('error', (err) => {
+    console.error('[backend] spawn error:', err.message)
+    spawnError = err
+    processExited = true
+    backendProcess = null
+  })
   proc.on('exit', (code, signal) => {
     console.log(`[backend] exited code=${code} signal=${signal}`)
+    processExited = true
+    exitCode = code
     backendProcess = null
   })
 
   // Wait for the backend to accept TCP connections (up to 60 s — PyInstaller
   // bundles with torch/scipy/transformers can take a while on first launch)
-  await waitForBackend(port, 60000)
+  await waitForBackend(port, 60000, () => {
+    if (spawnError) throw spawnError
+    if (processExited) throw new Error(`Backend process exited prematurely (code=${exitCode})`)
+  })
 }
 
 /**
  * Poll the backend port until it accepts a TCP connection or the timeout expires.
+ * @param {Function} [checkProcessAlive] - Optional callback; if it throws, the wait aborts immediately.
  */
-function waitForBackend(port, timeoutMs = 15000) {
+function waitForBackend(port, timeoutMs = 15000, checkProcessAlive) {
   return new Promise((resolve, reject) => {
     const deadline = Date.now() + timeoutMs
     function attempt() {
+      // Bail early if the process has already died
+      if (checkProcessAlive) {
+        try { checkProcessAlive() } catch (err) { return reject(err) }
+      }
       const sock = net.createConnection({ port, host: '127.0.0.1' })
       sock.on('connect', () => {
         sock.destroy()
@@ -141,7 +163,7 @@ function createWindow() {
     minHeight: 600,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     backgroundColor: '#1e1e2e', // Catppuccin Mocha base
-    show: false, // shown only after backend is ready
+    show: false, // shown after ready-to-show or backend ready
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -153,11 +175,21 @@ function createWindow() {
     },
   })
 
+  // Log webContents errors so we can diagnose frontend loading failures
+  mainWindow.webContents.on('did-fail-load', (_e, code, desc, url) => {
+    console.error(`[main] did-fail-load: code=${code} desc="${desc}" url=${url}`)
+  })
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    console.error('[main] render-process-gone:', details.reason)
+  })
+
   if (app.isPackaged) {
+    const frontendPath = path.join(process.resourcesPath, 'frontend', 'index.html')
+    console.log(`[main] Loading frontend from: ${frontendPath}`)
     // Load the Next.js static export copied into resources/frontend/
-    mainWindow.loadFile(
-      path.join(process.resourcesPath, 'frontend', 'index.html')
-    )
+    mainWindow.loadFile(frontendPath).catch((err) => {
+      console.error('[main] loadFile failed:', err.message)
+    })
   } else {
     // Development: Next.js dev server
     mainWindow.loadURL('http://localhost:3000')
@@ -186,15 +218,32 @@ app.whenReady().then(async () => {
     // Create the window immediately so macOS has something to show
     createWindow()
 
+    // Show the window as soon as the renderer has painted its first frame,
+    // even if the backend is not ready yet. This prevents the "invisible
+    // process" problem where the app appears to be running but has no window.
+    if (mainWindow) {
+      mainWindow.once('ready-to-show', () => {
+        if (mainWindow && !mainWindow.isVisible()) {
+          console.log('[main] ready-to-show — revealing window')
+          mainWindow.show()
+        }
+      })
+    }
+
     // Start the backend; the window's splash is shown meanwhile
     await startBackend(backendPort)
+    console.log('[main] Backend is ready')
 
-    // Backend is ready — reveal the window
-    if (mainWindow) {
+    // Backend is ready — reveal the window (may already be visible via ready-to-show)
+    if (mainWindow && !mainWindow.isVisible()) {
       mainWindow.show()
     }
   } catch (err) {
     console.error('[main] Startup failed:', err)
+    // Make sure the window is visible so the user sees the error dialog
+    if (mainWindow && !mainWindow.isVisible()) {
+      mainWindow.show()
+    }
     dialog.showErrorBox(
       'UX Pilot — startup error',
       `Failed to start the backend server.\n\n${err.message}`

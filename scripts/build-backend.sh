@@ -196,9 +196,10 @@ find "$BUNDLE_DIR" -type d -name 'tests' -exec rm -rf {} + 2>/dev/null || true
 find "$BUNDLE_DIR" -type d -name 'test' -exec rm -rf {} + 2>/dev/null || true
 # Remove __pycache__ (bytecode is in the .pyz archive already)
 find "$BUNDLE_DIR" -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
-# Remove pyarrow Flight/Substrait libraries (not used by lancedb)
+# Remove pyarrow Flight libraries (not used by lancedb).
+# NOTE: Do NOT remove libarrow_substrait — pyarrow's lib.cpython-*.so links
+# against it at load time and will fail with ImportError if it is missing.
 rm -f "$BUNDLE_DIR"/pyarrow/libarrow_flight*.dylib 2>/dev/null || true
-rm -f "$BUNDLE_DIR"/pyarrow/libarrow_substrait*.dylib 2>/dev/null || true
 # Remove torch inductor/distributed leftovers (dirs may have been excluded from
 # analysis but PyInstaller still copies some files via collect hooks)
 rm -rf "$BUNDLE_DIR/torch/testing" "$BUNDLE_DIR/torch/_inductor" \
@@ -250,6 +251,14 @@ if [ "$all_ok" = false ]; then
   echo "    ERROR: tiktoken files missing from bundle — aborting"
   exit 1
 fi
+
+echo ""
+echo "==> Ad-hoc signing all Mach-O binaries (required for macOS/Apple Silicon)..."
+SIGN_COUNT=0
+while IFS= read -r -d '' macho_file; do
+  codesign --force --sign - "$macho_file" 2>/dev/null && SIGN_COUNT=$((SIGN_COUNT + 1))
+done < <(find "$DIST_DIR/uxpilot-backend" -type f \( -name '*.dylib' -o -name '*.so' -o -perm +111 \) -print0 2>/dev/null | while IFS= read -r -d '' f; do file "$f" | grep -q 'Mach-O' && printf '%s\0' "$f"; done)
+echo "    Signed $SIGN_COUNT Mach-O files"
 
 echo ""
 echo "==> Backend build complete: $DIST_DIR/uxpilot-backend/"

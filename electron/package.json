@@ -52,6 +52,7 @@
       }
     ],
     "asar": true,
+    "afterPack": "./scripts/afterPack.js",
     "compression": "maximum",
     "dmg": {
       "writeUpdateInfo": false

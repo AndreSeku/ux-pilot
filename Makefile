@@ -69,7 +69,7 @@ dist: build package
 
 package:
 	@echo "==> Packaging Electron app with electron-builder..."
-	cd $(ELECTRON) && npm run dist
+	cd $(ELECTRON) && CSC_IDENTITY_AUTO_DISCOVERY=false npm run dist
 	@echo "    Output: $(ELECTRON)/dist/"
 
 # ── Clean ─────────────────────────────────────────────────────────────────────
